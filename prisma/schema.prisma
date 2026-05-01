@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  userId       String   @id @default(uuid()) @map("user_id")
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  projects      Project[]
+  events        Event[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+model Project {
+  projectId       String   @id @default(uuid()) @map("project_id")
+  projectName     String   @map("project_name")
+  startDate       String   @map("start_date")      // "YYYY-MM-DD"
+  targetEndDate   String?  @map("target_end_date")
+  timezone        String   @default("America/New_York")
+  workingDays     Int[]    @default([1, 2, 3, 4, 5]) @map("working_days")
+  defaultTaktUnit String   @default("week") @map("default_takt_unit")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdBy       String   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  creator     User          @relation(fields: [createdBy], references: [userId])
+  locations   Location[]
+  trades      Trade[]
+  teams       Team[]
+  taktPeriods TaktPeriod[]
+  events      Event[]
+
+  @@map("projects")
+}
+
+model Location {
+  locationId       String   @id @default(uuid()) @map("location_id")
+  projectId        String   @map("project_id")
+  parentLocationId String?  @map("parent_location_id")
+  locationName     String   @map("location_name")
+  locationType     String?  @map("location_type")
+  sequenceOrder    Int      @default(0) @map("sequence_order")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+
+  project  Project    @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  parent   Location?  @relation("LocationChildren", fields: [parentLocationId], references: [locationId], onDelete: Restrict)
+  children Location[] @relation("LocationChildren")
+  events   Event[]
+
+  @@index([projectId])
+  @@index([parentLocationId])
+  @@map("locations")
+}
+
+model Trade {
+  tradeId   String   @id @default(uuid()) @map("trade_id")
+  projectId String   @map("project_id")
+  tradeName String   @map("trade_name")
+  color     String   // "#RRGGBB"
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  teams   Team[]
+  events  Event[]
+
+  @@unique([projectId, tradeName])
+  @@index([projectId])
+  @@map("trades")
+}
+
+model Team {
+  teamId            String  @id @default(uuid()) @map("team_id")
+  projectId         String  @map("project_id")
+  tradeId           String  @map("trade_id")
+  teamName          String  @map("team_name")
+  subcontractorName String? @map("subcontractor_name")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  trade   Trade   @relation(fields: [tradeId], references: [tradeId], onDelete: Restrict)
+  events  Event[]
+
+  @@unique([projectId, teamName])
+  @@index([projectId])
+  @@index([tradeId])
+  @@map("teams")
+}
+
+model TaktPeriod {
+  taktPeriodId String   @id @default(uuid()) @map("takt_period_id")
+  projectId    String   @map("project_id")
+  label        String
+  startDate    String   @map("start_date")  // "YYYY-MM-DD"
+  endDate      String   @map("end_date")
+  sequenceNo   Int      @map("sequence_no")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  events  Event[]
+
+  @@unique([projectId, sequenceNo])
+  @@unique([projectId, label])
+  @@index([projectId])
+  @@map("takt_periods")
+}
+
+model Event {
+  eventId       String   @id @default(uuid()) @map("event_id")
+  projectId     String   @map("project_id")
+  title         String
+  description   String?
+  eventType     String   @default("Task") @map("event_type")
+  status        String   @default("Planned")
+  startDatetime DateTime @map("start_datetime")
+  endDatetime   DateTime @map("end_datetime")
+  isAllDay      Boolean  @default(false) @map("is_all_day")
+  locationId    String?  @map("location_id")
+  taktPeriodId  String?  @map("takt_period_id")
+  tradeId       String?  @map("trade_id")
+  teamId        String?  @map("team_id")
+  blockerReason String?  @map("blocker_reason")
+  notes         String?
+  createdBy     String   @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  project    Project     @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  creator    User        @relation(fields: [createdBy], references: [userId])
+  location   Location?   @relation(fields: [locationId], references: [locationId], onDelete: SetNull)
+  taktPeriod TaktPeriod? @relation(fields: [taktPeriodId], references: [taktPeriodId], onDelete: SetNull)
+  trade      Trade?      @relation(fields: [tradeId], references: [tradeId], onDelete: SetNull)
+  team       Team?       @relation(fields: [teamId], references: [teamId], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([projectId, startDatetime, endDatetime])
+  @@index([locationId])
+  @@index([taktPeriodId])
+  @@index([tradeId])
+  @@map("events")
+}
+
+model RefreshToken {
+  tokenId   String   @id @default(uuid()) @map("token_id")
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
